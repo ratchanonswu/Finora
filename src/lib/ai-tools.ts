@@ -484,7 +484,7 @@ function sumActiveRecurringMonthly(
 export function isRecurringExpenseTransaction(tx: Transaction): boolean {
   if (tx.type !== "expense") return false;
   if (tx.categoryId === "recurring") return true;
-  if (tx.id.startsWith("tx-rec-") || tx.ref.startsWith("REC-")) return true;
+  if (tx.id.startsWith("tx-rec-")) return true;
   return /recurring|auto-debit/i.test(tx.channel);
 }
 

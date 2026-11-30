@@ -5,7 +5,7 @@ import { computeFinancialInsights, formatCompactInsightsForPrompt } from "./fina
 import { cleanOcrText } from "./ocr.ts";
 import { FINORA_PROMPT_VERSION, buildFinoraSystemPrompt, buildSlipPrompt, parseSlipResult } from "./prompts.ts";
 import { simulateRolloverToDate } from "./rollover.ts";
-import { CATEGORY_PALETTE, INITIAL_BANK_BALANCE, INITIAL_CATEGORIES, INITIAL_LEDGER, INITIAL_RECURRING, INITIAL_SETTINGS, INITIAL_TRANSACTIONS, INITIAL_USER, formatTHB, formatThaiDate, isBaseCategory, isInCurrentQuotaCycle, matchesTransactionDateQuery, nextCategoryColor, normalizeTransactionDate, relativeDateYmd, todayYmd } from "./seed.ts";
+import { CATEGORY_PALETTE, INITIAL_BANK_BALANCE, INITIAL_CATEGORIES, INITIAL_LEDGER, INITIAL_RECURRING, INITIAL_SETTINGS, INITIAL_TRANSACTIONS, INITIAL_USER, computeRecurringMonthlyBudget, formatTHB, formatThaiDate, isBaseCategory, isInCurrentQuotaCycle, matchesTransactionDateQuery, nextCategoryColor, normalizeTransactionDate, relativeDateYmd, roundCurrency, toMonthlyRecurringAmount, todayYmd } from "./seed.ts";
 
 // 1. Valid credit increases balance
 const topup = executeBankTransfer({ type: "credit", amount: 5000, title: "Topup", counterparty: "SCB" }, 10000);
@@ -54,7 +54,16 @@ const predRes = runReadTool("get_financial_prediction", { monthsAhead: 3 }, {
 assert.equal(predRes.monthsAhead, 3);
 assert.equal(predRes.activeRecurringMonthly, 13500);
 assert.equal(predRes.activeRecurringIncomeMonthly, 50000);
-assert.equal(predRes.baselineMonthlyIncome, 50000);
+assert.equal(
+  predRes.baselineMonthlyIncome,
+  roundCurrency(50000 + Number(predRes.extraMonthlyIncome))
+);
+assert.equal(
+  predRes.baselineMonthlyOutflow,
+  roundCurrency(Number(predRes.variableMonthlyOutflow) + 13500)
+);
+assert.equal(Array.isArray(predRes.monthlyProjections), true);
+assert.equal((predRes.monthlyProjections as unknown[]).length, 3);
 assert.equal(Array.isArray(predRes.assumptions), true);
 
 // 8. Write-tool validator normalizes aliases, rejects unknown categories, and guards overdrafts
@@ -835,4 +844,62 @@ assert.notEqual(seedInsights.periodTotals.expenseChangePct, null);
 assert.equal(seedInsights.overBudgetCategories.some((c) => c.categoryId === "shopping"), true);
 assert.equal(seedInsights.nearBudgetCategories.some((c) => c.categoryId === "food"), true);
 
-console.log("Finora self-check passed (30/30 checks)");
+// 31. get_financial_prediction separates variable vs recurring, ignores quotaResetAt truncation, and handles weekly & depletion
+const predRefDate = new Date(2026, 7, 15, 12, 0, 0); // 2026-08-15
+const predControlledTxs = [
+  // Variable expenses totaling 20,000 across 30-day window (including before Aug 13 quotaResetAt)
+  { id: "p-var-1", ref: "PV-1", title: "Shopping Spree", amount: 14000, type: "expense" as const, categoryId: "shopping", channel: "Virtual Card", date: "2026-08-01T12:00:00+07:00", status: "completed" as const },
+  { id: "p-var-2", ref: "PV-2", title: "Fine Dining", amount: 6000, type: "expense" as const, categoryId: "food", channel: "สแกน PromptPay QR", date: "2026-08-14T18:00:00+07:00", status: "completed" as const },
+  // Already-paid recurring bill (must NOT be double-counted into variableMonthlyOutflow)
+  { id: "tx-rec-99", ref: "REC-99", title: "ค่าเช่าคอนโด Ashton Asoke", amount: 12000, type: "expense" as const, categoryId: "recurring", channel: "ตัดยอดรายจ่ายประจำ (Recurring)", date: "2026-08-02T09:15:00+07:00", status: "completed" as const },
+  // Manual salary (must NOT double-count when activeRecurringIncomeMonthly > 0) + investment dividend (counts as extraMonthlyIncome)
+  { id: "p-inc-sal", ref: "PI-1", title: "เงินเดือน ส.ค.", amount: 45000, type: "income" as const, categoryId: "salary", channel: "Virtual Bank Wallet", date: "2026-08-01T09:00:00+07:00", status: "completed" as const },
+  { id: "p-inc-div", ref: "PI-2", title: "ปันผลหุ้น", amount: 3000, type: "income" as const, categoryId: "investment", channel: "Virtual Bank Wallet", date: "2026-08-10T11:00:00+07:00", status: "completed" as const },
+];
+const predControlledRec = [
+  ...INITIAL_RECURRING,
+  { id: "rec-weekly", title: "คลาสออกกำลังกายรายสัปดาห์", amount: 500, type: "expense" as const, categoryId: "recurring", cycle: "weekly" as const, nextDueDate: "2026-08-20", active: true, icon: "fitness_center" },
+];
+assert.equal(toMonthlyRecurringAmount(predControlledRec[predControlledRec.length - 1]), 2000);
+assert.equal(computeRecurringMonthlyBudget(predControlledRec), 15500); // 13,500 + (500 * 4)
+
+const overspendPred = runReadTool(
+  "get_financial_prediction",
+  { monthsAhead: 4 },
+  {
+    bankBalance: 15000,
+    transactions: predControlledTxs,
+    categories: INITIAL_CATEGORIES,
+    recurring: predControlledRec.map((r) =>
+      r.id === "rec-salary" ? { ...r, amount: 25000 } : r
+    ), // Recurring income 25,000 + extra 3,000 = 28,000; Outflow 20,000 + 15,500 = 35,500 -> Net -7,500/mo
+    quotaResetAt: "2026-08-13T00:00:00+07:00",
+    referenceDate: predRefDate,
+  }
+);
+assert.equal(overspendPred.variableMonthlyOutflow, 20000);
+assert.equal(overspendPred.activeRecurringMonthly, 15500);
+assert.equal(overspendPred.baselineMonthlyOutflow, 35500);
+assert.equal(overspendPred.extraMonthlyIncome, 3000);
+assert.equal(overspendPred.baselineMonthlyIncome, 28000);
+assert.equal(overspendPred.estimatedMonthlyNet, -7500);
+assert.equal(overspendPred.projectedBalance, -15000);
+assert.equal(overspendPred.monthsUntilNegative, 3); // +1mo: 7500, +2mo: 0, +3mo: -7500 (< 0)
+assert.equal(overspendPred.lowBalanceRisk, true);
+
+const noRecurringIncomePred = runReadTool(
+  "get_financial_prediction",
+  { monthsAhead: 2 },
+  {
+    bankBalance: 20000,
+    transactions: predControlledTxs,
+    categories: INITIAL_CATEGORIES,
+    recurring: predControlledRec.filter((r) => (r.type ?? "expense") !== "income"),
+    referenceDate: predRefDate,
+  }
+);
+assert.equal(noRecurringIncomePred.activeRecurringIncomeMonthly, 0);
+assert.equal(noRecurringIncomePred.extraMonthlyIncome, 0);
+assert.equal(noRecurringIncomePred.baselineMonthlyIncome, 48000); // 45,000 + 3,000 historical fallback
+
+console.log("Finora self-check passed (31/31 checks)");
