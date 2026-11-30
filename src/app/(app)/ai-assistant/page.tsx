@@ -10,6 +10,7 @@ import {
   nextCategoryColor,
   normalizeTransactionDate,
   todayYmd,
+  toMonthlyRecurringAmount,
   ymdToIso,
 } from "@/lib/seed";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -607,7 +608,7 @@ export default function AiAssistantPage() {
     const sumActiveRecurring = (targetType: TransactionType) =>
       recurring
         .filter((r) => r.active && (r.type ?? "expense") === targetType)
-        .reduce((s, r) => s + (r.cycle === "yearly" ? r.amount / 12 : r.amount), 0);
+        .reduce((s, r) => s + toMonthlyRecurringAmount(r), 0);
     const recExpenseSum = sumActiveRecurring("expense");
     const recIncomeSum = sumActiveRecurring("income");
     const catBreakdown = cats
