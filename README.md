@@ -1,6 +1,6 @@
 <div align="center">
 
-# Finora 
+# Finora
 
 **AI-Powered Personal Finance Management Platform**
 
@@ -67,7 +67,7 @@ Finora/
 │   │   │   ├── recurring/page.tsx      # Recurring payments & income
 │   │   │   ├── categories/page.tsx     # Categories & monthly budgets
 │   │   │   ├── virtual-bank/page.tsx   # Virtual Bank wallet & transfers
-│   │   │   ├── ai-assistant/page.tsx   # Finora AI Chat & Slip Auto-Scanner
+│   │   │   ├── ai-assistant/page.tsx   # FinoraAI Chat & Slip Auto-Scanner
 │   │   │   └── settings/page.tsx       # Profile, theme, rollover, AI key
 │   │   └── api/
 │   │       ├── ai/chat/route.ts        # OpenRouter AI chat & tool-calling endpoint
@@ -96,6 +96,9 @@ Finora/
 │       ├── types.ts                    # Shared TypeScript interfaces
 │       ├── useDialogAccessibility.ts   # Modal Escape, focus-trap & scroll-lock hook
 │       └── self-check.ts               # Automated self-check assertions (31 checks)
+├── tests/
+│   └── llm/
+│       └── eval-cases.json             # 20 Thai tool-calling, guardrail & coaching eval cases
 ├── prototypes/                         # Static HTML design blueprints
 ├── emerald_nocturne/                   # Dark theme design specification
 ├── .env.example                        # Environment variable template
@@ -141,9 +144,9 @@ OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open [http://localhost:3000](http://localhost:3000) in your browser and click **กรอกอัตโนมัติ (Quick Demo)** on the login page (`ratchanon@finora.io` / `นายรัชชานนท์ แก้วกูล`) to explore pre-seeded 3-month financial data.
 
-### 4. Verify & Build 
+### 4. Verify & Build
 
 ```bash
 npm run test:check   # Runs 31 automated checks (bank, AI tools, prediction, insights, prompts, dates, quota cycle)
@@ -154,6 +157,3 @@ npm run build        # Production TypeScript & Next.js build
 | :--- | :--- |
 | `npm run test:check` | Runs 31 automated checks (bank, AI tools, prediction, insights, prompts, dates, quota cycle) |
 | `npm run build` | Production TypeScript & Next.js build |
-
-
-

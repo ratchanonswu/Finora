@@ -20,14 +20,14 @@
 
 ## 2. 🚪 Primary Entry Points
 
-- **Root App Bootstrap:** [src/app/layout.tsx](file:///c:/Gitwork/Finora/src/app/layout.tsx) — โหลดฟอนต์, Material Symbols, และครอบแอปด้วย `<FinoraProvider>`
-- **Authenticated App Shell:** [src/app/(app)/layout.tsx](file:///c:/Gitwork/Finora/src/app/(app)/layout.tsx) → [src/components/AppShell.tsx](file:///c:/Gitwork/Finora/src/components/AppShell.tsx) — ตรวจสถานะล็อกอิน, แสดง Sidebar (พร้อมยอด `Virtual Wallet`), Topbar, และ `<TransactionModal />`
-- **Authentication Routes:** [src/app/(auth)/login/page.tsx](file:///c:/Gitwork/Finora/src/app/(auth)/login/page.tsx), [register/page.tsx](file:///c:/Gitwork/Finora/src/app/(auth)/register/page.tsx), [forgot-password/page.tsx](file:///c:/Gitwork/Finora/src/app/(auth)/forgot-password/page.tsx) (ครอบด้วย [src/components/AuthShell.tsx](file:///c:/Gitwork/Finora/src/components/AuthShell.tsx))
+- **Root App Bootstrap:** [src/app/layout.tsx](../src/app/layout.tsx) — โหลดฟอนต์, Material Symbols, และครอบแอปด้วย `<FinoraProvider>`
+- **Authenticated App Shell:** [src/app/(app)/layout.tsx](../src/app/(app)/layout.tsx) → [src/components/AppShell.tsx](../src/components/AppShell.tsx) — ตรวจสถานะล็อกอิน, แสดง Sidebar (พร้อมยอด `Virtual Wallet`), Topbar, และ `<TransactionModal />`
+- **Authentication Routes:** [src/app/(auth)/login/page.tsx](../src/app/(auth)/login/page.tsx), [register/page.tsx](../src/app/(auth)/register/page.tsx), [forgot-password/page.tsx](../src/app/(auth)/forgot-password/page.tsx) (ครอบด้วย [src/components/AuthShell.tsx](../src/components/AuthShell.tsx))
 - **Server API Endpoints:**
-  - `POST /api/ai/chat` ([src/app/api/ai/chat/route.ts](file:///c:/Gitwork/Finora/src/app/api/ai/chat/route.ts)) — สร้าง System Prompt (`buildFinoraSystemPrompt`) และเรียก OpenRouter พร้อม `FINORA_TOOLS`
-  - `POST /api/ai/slip` ([src/app/api/ai/slip/route.ts](file:///c:/Gitwork/Finora/src/app/api/ai/slip/route.ts)) — รัน Hybrid OCR (`extractSlipOcrText`) + Vision LLM (`buildSlipPrompt` → `parseSlipResult`)
-  - `GET | POST /api/virtual-bank` ([src/app/api/virtual-bank/route.ts](file:///c:/Gitwork/Finora/src/app/api/virtual-bank/route.ts)) — ประมวลผลการเพิ่ม/ลดยอด Virtual Wallet ผ่าน `executeBankTransfer`
-- **Verification Entry Point:** [src/lib/self-check.ts](file:///c:/Gitwork/Finora/src/lib/self-check.ts) (`npm run test:check`)
+  - `POST /api/ai/chat` ([src/app/api/ai/chat/route.ts](../src/app/api/ai/chat/route.ts)) — สร้าง System Prompt (`buildFinoraSystemPrompt`) และเรียก OpenRouter พร้อม `FINORA_TOOLS`
+  - `POST /api/ai/slip` ([src/app/api/ai/slip/route.ts](../src/app/api/ai/slip/route.ts)) — รัน Hybrid OCR (`extractSlipOcrText`) + Vision LLM (`buildSlipPrompt` → `parseSlipResult`)
+  - `GET | POST /api/virtual-bank` ([src/app/api/virtual-bank/route.ts](../src/app/api/virtual-bank/route.ts)) — ประมวลผลการเพิ่ม/ลดยอด Virtual Wallet ผ่าน `executeBankTransfer`
+- **Verification Entry Point:** [src/lib/self-check.ts](../src/lib/self-check.ts) (`npm run test:check`)
 
 ---
 
@@ -40,15 +40,15 @@ flowchart TD
     subgraph Client["🌐 Client Layer (Next.js App Router)"]
         Pages["Pages: Dashboard (/), Transactions, Categories, Recurring, Virtual Bank, Settings"]
         AIPage["AI Assistant & Slip Scanner (/ai-assistant)"]
-        Modals["TransactionModal & Batch/Chained Confirmation Modal"]
+        Modals["TransactionModal, Batch/Chained & Budget Update Modals, ConfirmDialog"]
         SlipPrep["Client Slip Image Prep (src/lib/slip-image.ts)"]
     end
 
     subgraph State["🧠 State & Domain Layer"]
         Ctx["FinoraContext (React State + bankBalanceRef + sortTransactionsByDateDesc)"]
-        Storage[("localStorage: finora_state_v1\nsessionStorage: finora_chat_session_v1")]
+        Storage[("localStorage: finora_state_v1\nsessionStorage: chat + ai_handoff")]
         Tools["AI Tools Engine (src/lib/ai-tools.ts)\nRead Tools (6) + Write Validators (4)"]
-        Insights["Financial Insights Engine (src/lib/financial-insights.ts)\nMoM, Savings Rate, Burn Pace, Safe Spend, Anomalies"]
+        Insights["Financial Insights Engine (src/lib/financial-insights.ts)\nMoM, Savings Rate, Burn Pace, Safe Spend, sampleTransactions"]
         Rollover["Rollover Simulator (src/lib/rollover.ts)"]
         Seed["Seed & Date/THB Utilities (src/lib/seed.ts)"]
     end
@@ -172,8 +172,9 @@ sequenceDiagram
 3. **การป้องกันปัญหา Timezone เลื่อนวัน (`ymdToIso` & `normalizeTransactionDate`):**
    - วันที่ของธุรกรรมที่ผู้ใช้หรือ AI ระบุ (`YYYY-MM-DD`, `DD/MM`, `DD/MM/YYYY` ทั้ง ค.ศ. และ พ.ศ.) จะถูกแปลงเป็น `YYYY-MM-DD` แล้วบันทึกในรูปแบบ `${ymd}T12:00:00+07:00` (`ymdToIso`) เสมอ เพื่อไม่ให้การแปลง UTC/Local Time เลื่อนวันข้ามคืน
    - ทุกครั้งที่มีการเพิ่มรายการ, แก้ไขวันที่ (`updateTransactionDate`), หรือจำลอง Rollover รายการธุรกรรมจะถูกเรียงลำดับด้วย `sortTransactionsByDateDesc` (วันที่ล่าสุดอยู่บนสุด)
-4. **การป้องกัน AI วนลูปเมื่อสั่งหลายรายการ & การสร้างหมวดพ่วงรายการ (`runToolLoop` Batching & Chaining):**
-   - เมื่อ LLM ส่ง `add_transaction` หลายรายการ หรือส่ง `add_category` พร้อม `add_transaction` ในรอบเดียวกัน `runToolLoop` ใน `src/app/(app)/ai-assistant/page.tsx` จะจำลองหมวดใหม่ด้วย `draft-cat-*` ใน `workingCategories` แล้วรวบเข้า **Batch/Chained Confirmation Modal** เดียว (สร้างหมวดหมู่ก่อนแล้วค่อยบันทึกรายการด้วย ID จริงแบบ atomic และไม่ยิงเรียก LLM ซ้ำหลังผู้ใช้กดยืนยัน)
+4. **การป้องกัน AI วนลูปเมื่อสั่งหลายรายการ & Blocking Confirmation Modals (`runToolLoop`):**
+   - เมื่อ LLM ส่ง `add_transaction` หลายรายการ หรือส่ง `add_category` พร้อม `add_transaction` ในรอบเดียวกัน `runToolLoop` ใน `src/app/(app)/ai-assistant/page.tsx` จะจำลองหมวดใหม่ด้วย `draft-cat-*` ใน `workingCategories` แล้วรวบเข้า **Batch/Chained Confirmation Modal** เดียว (สร้างหมวดหมู่ก่อนแล้วค่อยบันทึกรายการด้วย ID จริงแบบ atomic)
+   - เมื่อ LLM ส่ง `update_category_budget` (1 หรือหลายหมวดพร้อมกัน) จะรวบเข้า **Blocking Budget Update Modal** (`pendingBudgetDraft`) โดยไม่แสดงซ้อนทับกับ `pendingTxDraft` และหลังกดยืนยันทั้งหมดจะไม่ยิง LLM ซ้ำ
 5. **หมวดหมู่สงวน `"recurring"` (Reserved Category):**
    - หมวด `id: "recurring"` ใช้สำหรับรายการตัดบิลอัตโนมัติและคำนวณงบอัตโนมัติผ่าน `syncCategoriesWithRecurring` เท่านั้น ห้ามให้ผู้ใช้หรือ AI เลือกหรือสร้างหมวดนี้ใน `add_transaction`, `update_category_budget`, `add_category`, หรือ `parseSlipResult`
 6. **Quota Cycle Fallback เป็นเดือนปัจจุบัน (`isInCurrentQuotaCycle`):**
@@ -182,3 +183,7 @@ sequenceDiagram
    - `OPENROUTER_API_KEY` (จำเป็นสำหรับ AI Chat และ Vision; หรือใส่ Override Key ได้ในหน้า Settings ของแอป)
    - `OPENROUTER_MODEL` (ค่าเริ่มต้น `nvidia/nemotron-3.5-super-vl:free`)
    - `OCR_SPACE_API_KEY` (ไม่บังคับ — หากมีจะช่วยสกัดข้อความภาษาไทยจากสลิปส่งเสริมให้ Vision LLM แม่นยำขึ้น หากไม่มีหรือเกิน 4 วินาที ระบบจะ fallback ไปใช้ Vision LLM ล้วนโดยไม่พัง)
+8. **แยกคำนวณ Variable + Recurring ใน `get_financial_prediction`:**
+   - ใช้หน้าต่าง **Rolling 30 Days** เสมอ (ไม่ตัดแคบตาม `quotaResetAt` เพื่อกันยอดคาดการณ์เพี้ยนหลังเพิ่งรีเซ็ตต้นเดือน)
+   - คำนวณ `baselineMonthlyOutflow = variableMonthlyOutflow + activeRecurringMonthly` โดย `isRecurringExpenseTransaction` ตัดเฉพาะ `categoryId === "recurring"`, `id` ที่ขึ้นต้นด้วย `tx-rec-`, หรือช่องทาง Auto-Debit/Recurring (ไม่จับคู่รหัสอ้างอิง `REC-*` เพื่อกัน false-positive กับรายการหมวดปกติ) จึงไม่กลืนบิลประจำเมื่อใช้เงินผันแปรเกินตัวและไม่นับซ้ำบิลที่ตัดไปแล้ว
+   - ฝั่งรายรับคิดแบบระมัดระวัง: เมื่อมี Active Recurring Income จะใช้ `activeRecurringIncomeMonthly + extraMonthlyIncome` (เฉพาะรายรับย้อนหลัง 30 วันที่ไม่ใช่ `salary` และไม่ใช่ Auto-Credit) และใช้สูตร `toMonthlyRecurringAmount` (`weekly * 4`, `yearly / 12`) ตรงกันทุกโมดูล
