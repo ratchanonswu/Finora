@@ -3,8 +3,11 @@ import {
   isInCurrentQuotaCycle,
   roundCurrency,
   toDateInputValue,
+  toMonthlyRecurringAmount,
 } from "./seed.ts";
 import type { Category, RecurringPayment, Transaction, TransactionType } from "./types.ts";
+
+export { toMonthlyRecurringAmount };
 
 export interface FinancialInsightsInput {
   bankBalance: number;
@@ -111,13 +114,6 @@ function round1(val: number): number {
 function calcMomChangePct(current: number, previous: number): number | null {
   if (previous === 0) return null;
   return round1(((current - previous) / Math.abs(previous)) * 100);
-}
-
-/** Normalizes a recurring payment's amount to its monthly equivalent. */
-export function toMonthlyRecurringAmount(item: RecurringPayment): number {
-  if (item.cycle === "yearly") return item.amount / 12;
-  if (item.cycle === "weekly") return item.amount * 4;
-  return item.amount;
 }
 
 function sumActiveRecurringMonthly(

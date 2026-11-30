@@ -52,11 +52,18 @@ export const INITIAL_CATEGORIES: Category[] = [
   { id: "investment", name: "เงินปันผล & การลงทุน", icon: "show_chart", color: "#CA8A04", budget: 0, type: "income" },
 ];
 
+/** Normalizes a recurring payment's amount to its monthly equivalent. */
+export function toMonthlyRecurringAmount(item: RecurringPayment): number {
+  if (item.cycle === "yearly") return item.amount / 12;
+  if (item.cycle === "weekly") return item.amount * 4;
+  return item.amount;
+}
+
 export function computeRecurringMonthlyBudget(recurring: RecurringPayment[]): number {
   return Math.round(
     recurring
       .filter((r) => r.active && (r.type ?? "expense") === "expense")
-      .reduce((s, r) => s + (r.cycle === "yearly" ? r.amount / 12 : r.amount), 0)
+      .reduce((s, r) => s + toMonthlyRecurringAmount(r), 0)
   );
 }
 
@@ -95,9 +102,9 @@ const RAW_INITIAL_TRANSACTIONS: Transaction[] = [
   { id: "tx-16", ref: "TXN-3007", title: "Nike Store Siam Center", amount: 3200, type: "expense", categoryId: "shopping", channel: "Virtual Card", date: monthDayIso(0, 7, "17:10:00"), status: "completed" },
   { id: "tx-17", ref: "TXN-3006", title: "เติมบัตรรถไฟฟ้า BTS", amount: 1100, type: "expense", categoryId: "transport", channel: "สแกน PromptPay QR", date: monthDayIso(0, 6, "08:15:00"), status: "completed" },
   { id: "tx-18", ref: "TXN-3005", title: "ตลาดสด & ของใช้ในครัว", amount: 1320, type: "expense", categoryId: "food", channel: "เงินสด", date: monthDayIso(0, 5, "17:30:00"), status: "completed" },
-  { id: "tx-19", ref: "TXN-3004", title: "ค่าอินเทอร์เน็ต AIS Fibre", amount: 500, type: "expense", categoryId: "housing", channel: "Virtual Bank Wallet", date: monthDayIso(0, 4, "10:00:00"), status: "completed" },
-  { id: "tx-20", ref: "TXN-3003", title: "Netflix Premium Ultra HD", amount: 500, type: "expense", categoryId: "entertainment", channel: "Virtual Card", date: monthDayIso(0, 3, "09:30:00"), status: "completed" },
-  { id: "tx-21", ref: "TXN-3002", title: "ค่าเช่าคอนโด Ashton Asoke", amount: 12000, type: "expense", categoryId: "housing", channel: "Virtual Bank Wallet", date: monthDayIso(0, 2, "09:15:00"), status: "completed" },
+  { id: "tx-19", ref: "REC-3004", title: "ค่าอินเทอร์เน็ต AIS Fibre", amount: 500, type: "expense", categoryId: "recurring", channel: "ตัดยอดรายจ่ายประจำ (Recurring)", date: monthDayIso(0, 4, "10:00:00"), status: "completed" },
+  { id: "tx-20", ref: "REC-3003", title: "Netflix Premium Ultra HD", amount: 500, type: "expense", categoryId: "recurring", channel: "ตัดยอดรายจ่ายประจำ (Recurring)", date: monthDayIso(0, 3, "09:30:00"), status: "completed" },
+  { id: "tx-21", ref: "REC-3002", title: "ค่าเช่าคอนโด Ashton Asoke", amount: 12000, type: "expense", categoryId: "recurring", channel: "ตัดยอดรายจ่ายประจำ (Recurring)", date: monthDayIso(0, 2, "09:15:00"), status: "completed" },
   { id: "tx-22", ref: "INC-3001", title: "เงินเดือนประจำ", amount: 45000, type: "income", categoryId: "salary", channel: "Virtual Bank Wallet", date: monthDayIso(0, 1, "09:00:00"), status: "completed" },
 
   // --- Previous Month (monthOffset = -1, 12 items: Income 47,800 | Expense 29,399) ---
@@ -111,7 +118,7 @@ const RAW_INITIAL_TRANSACTIONS: Transaction[] = [
   { id: "tx-29", ref: "TXN-2005", title: "เติมน้ำมัน & รถไฟฟ้าเดือนก่อน", amount: 1650, type: "expense", categoryId: "transport", channel: "สแกน PromptPay QR", date: monthDayIso(-1, 10, "08:30:00"), status: "completed" },
   { id: "tx-30", ref: "TXN-2004", title: "อาหาร & ซูเปอร์มาร์เก็ตเดือนก่อน", amount: 3400, type: "expense", categoryId: "food", channel: "สแกน PromptPay QR", date: monthDayIso(-1, 8, "18:10:00"), status: "completed" },
   { id: "tx-31", ref: "TXN-2003", title: "ค่าไฟ & ค่าเน็ตเดือนก่อน", amount: 1400, type: "expense", categoryId: "housing", channel: "Virtual Bank Wallet", date: monthDayIso(-1, 5, "10:00:00"), status: "completed" },
-  { id: "tx-32", ref: "TXN-2002", title: "ค่าเช่าคอนโด Ashton Asoke", amount: 12000, type: "expense", categoryId: "housing", channel: "Virtual Bank Wallet", date: monthDayIso(-1, 2, "09:15:00"), status: "completed" },
+  { id: "tx-32", ref: "REC-2002", title: "ค่าเช่าคอนโด Ashton Asoke", amount: 12000, type: "expense", categoryId: "recurring", channel: "ตัดยอดรายจ่ายประจำ (Recurring)", date: monthDayIso(-1, 2, "09:15:00"), status: "completed" },
   { id: "tx-33", ref: "INC-2001", title: "เงินเดือนประจำ", amount: 45000, type: "income", categoryId: "salary", channel: "Virtual Bank Wallet", date: monthDayIso(-1, 1, "09:00:00"), status: "completed" },
 
   // --- 2 Months Ago (monthOffset = -2, 9 items: Income 51,000 | Expense 30,999) ---
@@ -122,7 +129,7 @@ const RAW_INITIAL_TRANSACTIONS: Transaction[] = [
   { id: "tx-37", ref: "INC-1005", title: "โบนัสงานโปรเจกต์", amount: 6000, type: "income", categoryId: "salary", channel: "Virtual Bank Wallet", date: monthDayIso(-2, 14, "16:20:00"), status: "completed" },
   { id: "tx-38", ref: "TXN-1004", title: "ค่าอาหาร & เครื่องดื่มทั้งเดือน", amount: 6800, type: "expense", categoryId: "food", channel: "สแกน PromptPay QR", date: monthDayIso(-2, 10, "18:00:00"), status: "completed" },
   { id: "tx-39", ref: "TXN-1003", title: "ค่าน้ำไฟ & อินเทอร์เน็ตคอนโด", amount: 1200, type: "expense", categoryId: "housing", channel: "Virtual Bank Wallet", date: monthDayIso(-2, 5, "10:00:00"), status: "completed" },
-  { id: "tx-40", ref: "TXN-1002", title: "ค่าเช่าคอนโด Ashton Asoke", amount: 12000, type: "expense", categoryId: "housing", channel: "Virtual Bank Wallet", date: monthDayIso(-2, 2, "09:15:00"), status: "completed" },
+  { id: "tx-40", ref: "REC-1002", title: "ค่าเช่าคอนโด Ashton Asoke", amount: 12000, type: "expense", categoryId: "recurring", channel: "ตัดยอดรายจ่ายประจำ (Recurring)", date: monthDayIso(-2, 2, "09:15:00"), status: "completed" },
   { id: "tx-41", ref: "INC-1001", title: "เงินเดือนประจำ", amount: 45000, type: "income", categoryId: "salary", channel: "Virtual Bank Wallet", date: monthDayIso(-2, 1, "09:00:00"), status: "completed" },
 ];
 
