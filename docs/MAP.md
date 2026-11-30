@@ -14,7 +14,7 @@
 | **State & Persistence** | React Context (`FinoraContext`) + `localStorage` / `sessionStorage` | เก็บสถานะธุรกรรม (`finora_state_v1`) และประวัติแชทแยกตามอีเมลผู้ใช้ (`finora_chat_session_v1:<email>`) |
 | **AI / LLM Gateway** | OpenRouter API (`src/lib/openrouter.ts`) | Chat Completions, Multi-Tool Function Calling, และ Multimodal Vision สำหรับอ่านสลิป |
 | **Slip Image & OCR Pipeline** | Browser Canvas (`src/lib/slip-image.ts`) + OCR.space Engine 1 (`src/lib/ocr.ts`) | เตรียม/ย่อขนาดรูปสลิปฝั่ง Client (`<= 950KB` ส่งตรง / `1600px`) ควบคู่กับ OCR ภาษาไทยฝั่ง Server |
-| **Testing** | Node.js Native Type-Stripping (`src/lib/self-check.ts`) | ชุดทดสอบ Deterministic Unit & Integration (`npm run test:check`) 30 หมวดตรวจสอบ |
+| **Testing** | Node.js Native Type-Stripping (`src/lib/self-check.ts`) | ชุดทดสอบ Deterministic Unit & Integration (`npm run test:check`) 31 หมวดตรวจสอบ |
 
 ---
 
@@ -152,13 +152,13 @@ sequenceDiagram
 | `src/lib/prompts.ts` | `FINORA_PROMPT_VERSION = "2.10.0"`, `buildFinoraSystemPrompt` (3-Tier Coaching Scope + Summary Follow-up Advice + Anti-Vague Rule + Light Proactivity), `buildSlipPrompt`, และ `parseSlipResult` (จับคู่ชื่อผู้โอน/ผู้รับกับชื่อผู้ใช้เพื่อแยก `income`/`expense`) |
 | `src/lib/bank-service.ts` | Pure function `executeBankTransfer` สำหรับคำนวณยอด `bankBalance` (อนุญาตให้ติดลบได้) และสร้าง `BankLedgerEntry` |
 | `src/lib/rollover.ts` | `simulateRolloverToDate` จำลองเหตุการณ์การเงินตามลำดับเวลา: รีเซ็ตโควต้า → รับรายรับประจำ → ตัดบิลรายจ่ายประจำ (ตัดยอดแม้ติดลบ) |
-| `src/lib/seed.ts` | ข้อมูลตั้งต้น 3 เดือน (`INITIAL_*` พร้อม `INITIAL_USER`: `นายรัชชานนท์ แก้วกูล`), ตัวจัดรูปแบบ `formatTHB` (รองรับ `-฿...`), `formatThaiDate`, ตัวค้นหาวันที่ (`matchesTransactionDateQuery`), ตัวจัดการวันที่ (`todayYmd`, `ymdToIso`, `toDateInputValue`, `normalizeTransactionDate`), และ `isInCurrentQuotaCycle` |
+| `src/lib/seed.ts` | ข้อมูลตั้งต้น 3 เดือน (`INITIAL_*` พร้อม `INITIAL_USER`: `นายรัชชานนท์ แก้วกูล`), `toMonthlyRecurringAmount`, ตัวจัดรูปแบบ `formatTHB` (รองรับ `-฿...`), `formatThaiDate`, ตัวค้นหาวันที่ (`matchesTransactionDateQuery`), ตัวจัดการวันที่ (`todayYmd`, `ymdToIso`, `toDateInputValue`, `normalizeTransactionDate`), และ `isInCurrentQuotaCycle` |
 | `src/lib/ocr.ts` | `extractSlipOcrText` เรียก OCR.space Engine 1 (`language: "tha"`) พร้อม timeout 4 วินาที และจำกัดขนาดไฟล์ 1 MB |
 | `src/lib/openrouter.ts` | `callOpenRouter` HTTP client พร้อม timeout 45 วินาที, รองรับ `maxTokens` + จับ `finish_reason === "length"`, Auto-Retry 2 ครั้ง (`1s`/`2s`) สำหรับ `429/502/503/504` หรือ network error ชั่วคราว, และตัวเก็บสถิติ `LLMMetrics` |
 | `src/lib/slip-image.ts` | เตรียมรูปภาพสลิปสำหรับ OCR/Vision API (`prepareSlipImage`: ส่งตรง `<= 950KB`, ย่อ `1600px` ให้อยู่ใต้ลิมิต OCR 1 MB, และสร้าง thumbnail `180px`) |
 | `src/lib/types.ts` | TypeScript interfaces กลาง (`Category`, `Transaction`, `RecurringPayment`, `BankLedgerEntry`, `AppSettings`, `ChatMessage`) |
 | `src/lib/useDialogAccessibility.ts` | Custom hook จัดการ Escape key, Focus Trap, คืน Focus และ Lock Background Scroll สำหรับ Blocking Modals |
-| `src/lib/self-check.ts` | ชุดทดสอบอัตโนมัติ 30 หัวข้อครอบคลุมทุกฟังก์ชันหลักใน `src/lib/` (รวม analytics, `sections`, `sampleTransactions`, date search, seed integrity, และ prompt v2.10.0) |
+| `src/lib/self-check.ts` | ชุดทดสอบอัตโนมัติ 31 หัวข้อครอบคลุมทุกฟังก์ชันหลักใน `src/lib/` (รวม analytics, prediction buckets, `sections`, `sampleTransactions`, date search, seed integrity, และ prompt v2.10.0) |
 
 ---
 

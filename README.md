@@ -95,7 +95,7 @@ Finora/
 │       ├── slip-image.ts               # Client slip resize/compression (<= 950KB / 1600px)
 │       ├── types.ts                    # Shared TypeScript interfaces
 │       ├── useDialogAccessibility.ts   # Modal Escape, focus-trap & scroll-lock hook
-│       └── self-check.ts               # Automated self-check assertions (30 checks)
+│       └── self-check.ts               # Automated self-check assertions (31 checks)
 ├── prototypes/                         # Static HTML design blueprints
 ├── emerald_nocturne/                   # Dark theme design specification
 ├── .env.example                        # Environment variable template
@@ -146,13 +146,13 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ### 4. Verify & Build 
 
 ```bash
-npm run test:check   # Runs 30 automated checks (bank, AI tools, insights, prompts, dates, quota cycle)
+npm run test:check   # Runs 31 automated checks (bank, AI tools, prediction, insights, prompts, dates, quota cycle)
 npm run build        # Production TypeScript & Next.js build
 ```
 
 | Command | Purpose |
 | :--- | :--- |
-| `npm run test:check` | Runs 30 automated checks (bank, AI tools, insights, prompts, dates, quota cycle) |
+| `npm run test:check` | Runs 31 automated checks (bank, AI tools, prediction, insights, prompts, dates, quota cycle) |
 | `npm run build` | Production TypeScript & Next.js build |
 
 
