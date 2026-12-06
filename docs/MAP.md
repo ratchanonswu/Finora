@@ -127,7 +127,7 @@ sequenceDiagram
 | Path | Primary Responsibility |
 |---|---|
 | `src/app/(app)/page.tsx` | หน้า **ภาพรวมการเงิน (Dashboard)**: การ์ดสรุป 4 มิติ, AI Insights, กราฟแท่ง 6 เดือน, สัดส่วนรายจ่ายตามหมวดหมู่ และรายการล่าสุด |
-| `src/app/(app)/ai-assistant/page.tsx` | หน้า **ผู้ช่วย AI & สแกนสลิป**: ระบบแชท Markdown, `runToolLoop`, สแกนรูปสลิปด้วย OCR + Vision AI, และ **Batch/Chained & Budget Update Blocking Confirmation Modals** |
+| `src/app/(app)/ai-assistant/page.tsx` | หน้า **ผู้ช่วย AI & สแกนสลิป**: ระบบแชท Markdown, `runToolLoop`, สแกนรูปสลิปด้วย OCR + Vision AI, และ **Blocking Confirmation Modals สำหรับ Write Tools ทั้ง 4 ตัว** (`pendingTxDraft`, `pendingBudgetDraft`, `pendingRecurringDraft`) |
 | `src/app/(app)/transactions/page.tsx` | หน้า **รายรับรายจ่ายทั้งหมด**: ค้นหา/กรองธุรกรรม, แก้ไขวันที่แบบ Inline (`<input type="date">`), และลบรายการ |
 | `src/app/(app)/categories/page.tsx` | หน้า **จัดการหมวดหมู่**: แยกแท็บหมวดรายจ่าย/รายรับ, ตั้งงบประมาณรายเดือน, สร้างหมวดหมู่กำหนดเองพร้อมสีไม่ซ้ำ |
 | `src/app/(app)/recurring/page.tsx` | หน้า **ตัด/รับเงินอัตโนมัติ (Recurring)**: จัดการทั้งรายจ่ายประจำและรายรับประจำ (เช่น เงินเดือน), สั่งตัด/รับยอดทันทีรายตัวหรือทั้งหมด |
@@ -174,7 +174,7 @@ sequenceDiagram
    - ทุกครั้งที่มีการเพิ่มรายการ, แก้ไขวันที่ (`updateTransactionDate`), หรือจำลอง Rollover รายการธุรกรรมจะถูกเรียงลำดับด้วย `sortTransactionsByDateDesc` (วันที่ล่าสุดอยู่บนสุด)
 4. **การป้องกัน AI วนลูปเมื่อสั่งหลายรายการ & Blocking Confirmation Modals (`runToolLoop`):**
    - เมื่อ LLM ส่ง `add_category` (เดี่ยวหรือหลายหมวด), `add_transaction` หลายรายการ, หรือส่ง `add_category` พร้อม `add_transaction` ในรอบเดียวกัน `runToolLoop` ใน `src/app/(app)/ai-assistant/page.tsx` จะจำลองหมวดใหม่ด้วย `draft-cat-*` ใน `workingCategories` แล้วรวบเข้า **Blocking Confirmation Modal** (`pendingTxDraft`) เดียว (สร้างหมวดหมู่ก่อนแล้วค่อยบันทึกรายการด้วย ID จริงแบบ atomic)
-   - เมื่อ LLM ส่ง `update_category_budget` (1 หรือหลายหมวดพร้อมกัน) จะรวบเข้า **Blocking Budget Update Modal** (`pendingBudgetDraft`) โดยไม่แสดงซ้อนทับกับ `pendingTxDraft` และหลังกดยืนยันทั้งหมดจะไม่ยิง LLM ซ้ำ
+   - เมื่อ LLM ส่ง `update_category_budget` (1 หรือหลายหมวดพร้อมกัน) จะรวบเข้า **Blocking Budget Update Modal** (`pendingBudgetDraft`) และเมื่อส่ง `add_recurring_payment` (1 หรือหลายรายการพร้อมกัน) จะรวบเข้า **Blocking Recurring Modal** (`pendingRecurringDraft`) โดยแสดงตามลำดับไม่ซ้อนทับกันทั้ง 4 Write Tools และหลังกดยืนยันทั้งหมดจะไม่ยิง LLM ซ้ำ
 5. **หมวดหมู่สงวน `"recurring"` (Reserved Category):**
    - หมวด `id: "recurring"` ใช้สำหรับรายการตัดบิลอัตโนมัติและคำนวณงบอัตโนมัติผ่าน `syncCategoriesWithRecurring` เท่านั้น ห้ามให้ผู้ใช้หรือ AI เลือกหรือสร้างหมวดนี้ใน `add_transaction`, `update_category_budget`, `add_category`, หรือ `parseSlipResult`
 6. **Quota Cycle Fallback เป็นเดือนปัจจุบัน (`isInCurrentQuotaCycle`):**
