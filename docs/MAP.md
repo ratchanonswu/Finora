@@ -173,7 +173,7 @@ sequenceDiagram
    - วันที่ของธุรกรรมที่ผู้ใช้หรือ AI ระบุ (`YYYY-MM-DD`, `DD/MM`, `DD/MM/YYYY` ทั้ง ค.ศ. และ พ.ศ.) จะถูกแปลงเป็น `YYYY-MM-DD` แล้วบันทึกในรูปแบบ `${ymd}T12:00:00+07:00` (`ymdToIso`) เสมอ เพื่อไม่ให้การแปลง UTC/Local Time เลื่อนวันข้ามคืน
    - ทุกครั้งที่มีการเพิ่มรายการ, แก้ไขวันที่ (`updateTransactionDate`), หรือจำลอง Rollover รายการธุรกรรมจะถูกเรียงลำดับด้วย `sortTransactionsByDateDesc` (วันที่ล่าสุดอยู่บนสุด)
 4. **การป้องกัน AI วนลูปเมื่อสั่งหลายรายการ & Blocking Confirmation Modals (`runToolLoop`):**
-   - เมื่อ LLM ส่ง `add_transaction` หลายรายการ หรือส่ง `add_category` พร้อม `add_transaction` ในรอบเดียวกัน `runToolLoop` ใน `src/app/(app)/ai-assistant/page.tsx` จะจำลองหมวดใหม่ด้วย `draft-cat-*` ใน `workingCategories` แล้วรวบเข้า **Batch/Chained Confirmation Modal** เดียว (สร้างหมวดหมู่ก่อนแล้วค่อยบันทึกรายการด้วย ID จริงแบบ atomic)
+   - เมื่อ LLM ส่ง `add_category` (เดี่ยวหรือหลายหมวด), `add_transaction` หลายรายการ, หรือส่ง `add_category` พร้อม `add_transaction` ในรอบเดียวกัน `runToolLoop` ใน `src/app/(app)/ai-assistant/page.tsx` จะจำลองหมวดใหม่ด้วย `draft-cat-*` ใน `workingCategories` แล้วรวบเข้า **Blocking Confirmation Modal** (`pendingTxDraft`) เดียว (สร้างหมวดหมู่ก่อนแล้วค่อยบันทึกรายการด้วย ID จริงแบบ atomic)
    - เมื่อ LLM ส่ง `update_category_budget` (1 หรือหลายหมวดพร้อมกัน) จะรวบเข้า **Blocking Budget Update Modal** (`pendingBudgetDraft`) โดยไม่แสดงซ้อนทับกับ `pendingTxDraft` และหลังกดยืนยันทั้งหมดจะไม่ยิง LLM ซ้ำ
 5. **หมวดหมู่สงวน `"recurring"` (Reserved Category):**
    - หมวด `id: "recurring"` ใช้สำหรับรายการตัดบิลอัตโนมัติและคำนวณงบอัตโนมัติผ่าน `syncCategoriesWithRecurring` เท่านั้น ห้ามให้ผู้ใช้หรือ AI เลือกหรือสร้างหมวดนี้ใน `add_transaction`, `update_category_budget`, `add_category`, หรือ `parseSlipResult`

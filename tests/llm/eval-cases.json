@@ -68,7 +68,7 @@
       "type": "expense",
       "budget": 3000
     },
-    "expectedBehavior": "Calls add_category immediately to show inline confirmation card without claiming it is already created."
+    "expectedBehavior": "Calls add_category immediately to show blocking confirmation modal without claiming it is already created."
   },
   {
     "id": "eval-07-prediction",
