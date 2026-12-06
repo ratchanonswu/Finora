@@ -947,4 +947,50 @@ const newerDayTx = {
 };
 assert.equal(sortTransactionsByDateDesc([newSameDay, newerDayTx, sameDaySeeded])[0].id, "tx-tomorrow");
 
-console.log("Finora self-check passed (32/32 checks)");
+// 33. buildSlipPrompt & parseSlipResult prioritize merchant shop name over owner name on K+ merchant slips
+const merchantSlipPrompt = buildSlipPrompt("food, shopping, salary", "นายรัชชานนท์ แก้วกูล");
+assert.equal(merchantSlipPrompt.includes("ชื่อร้านค้า"), true);
+assert.equal(merchantSlipPrompt.includes("ห้ามเอาชื่อบุคคลเจ้าของร้านมาแทนชื่อร้าน"), true);
+
+const merchantSlipParsed = parseSlipResult(
+  JSON.stringify({
+    isValidPaymentImage: true,
+    type: "expense",
+    sender: "นาย รัชชานนท์ แ",
+    receiver: "น.ส. รัตตมน เรืองไพศาล",
+    merchant: "Potato shake & ข้าวหมูกรอบ",
+    promptPayId: "016307175923DQR08725",
+    amount: 30,
+    categoryId: "food",
+    date: "2026-11-03",
+  }),
+  ["food", "shopping", "salary"],
+  "นายรัชชานนท์ แก้วกูล"
+);
+assert.equal(merchantSlipParsed.ok, true);
+if (merchantSlipParsed.ok) {
+  assert.equal(merchantSlipParsed.data.type, "expense");
+  assert.equal(merchantSlipParsed.data.merchant, "Potato shake & ข้าวหมูกรอบ");
+}
+
+const incomingPersonParsed = parseSlipResult(
+  JSON.stringify({
+    isValidPaymentImage: true,
+    type: "expense",
+    sender: "นายสมชาย ใจดี",
+    receiver: "นายรัชชานนท์ แก้วกูล",
+    merchant: "ร้านค้าสมชาย",
+    promptPayId: "0812345678",
+    amount: 500,
+    categoryId: "food",
+  }),
+  ["food", "salary"],
+  "นายรัชชานนท์ แก้วกูล"
+);
+assert.equal(incomingPersonParsed.ok, true);
+if (incomingPersonParsed.ok) {
+  assert.equal(incomingPersonParsed.data.type, "income");
+  assert.equal(incomingPersonParsed.data.merchant, "นายสมชาย ใจดี");
+}
+
+console.log("Finora self-check passed (33/33 checks)");
