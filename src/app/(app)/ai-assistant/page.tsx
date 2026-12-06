@@ -284,6 +284,22 @@ interface PendingBudgetDraft {
   error?: string;
 }
 
+interface PendingRecurringItem {
+  id: string;
+  title: string;
+  type: TransactionType;
+  amount: string;
+  categoryId: string;
+  cycle: "monthly" | "weekly" | "yearly";
+  nextDueDate: string;
+  icon: string;
+}
+
+interface PendingRecurringDraft {
+  items: PendingRecurringItem[];
+  error?: string;
+}
+
 export default function AiAssistantPage() {
   const {
     user,
@@ -310,6 +326,8 @@ export default function AiAssistantPage() {
   const [pendingAmounts, setPendingAmounts] = useState<Record<string, string>>({});
   const [pendingTxDraft, setPendingTxDraft] = useState<PendingTxDraft | null>(null);
   const [pendingBudgetDraft, setPendingBudgetDraft] = useState<PendingBudgetDraft | null>(null);
+  const [pendingRecurringDraft, setPendingRecurringDraft] =
+    useState<PendingRecurringDraft | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
@@ -317,6 +335,7 @@ export default function AiAssistantPage() {
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const pendingDraftDialogRef = useRef<HTMLDivElement | null>(null);
   const pendingBudgetDialogRef = useRef<HTMLDivElement | null>(null);
+  const pendingRecurringDialogRef = useRef<HTMLDivElement | null>(null);
   const scrollAnimRef = useRef<ScrollAnimationState | null>(null);
   const userCancelledScrollRef = useRef(false);
   const hasMountedScrollRef = useRef(false);
@@ -579,13 +598,14 @@ export default function AiAssistantPage() {
     () =>
       pendingTxDraft !== null ||
       pendingBudgetDraft !== null ||
+      pendingRecurringDraft !== null ||
       chatMessages.some(
         (m) =>
           m.pendingTool?.status === "pending" ||
           m.txAction?.status === "pending" ||
           m.txAction?.status === "needs_amount"
       ),
-    [pendingTxDraft, pendingBudgetDraft, chatMessages]
+    [pendingTxDraft, pendingBudgetDraft, pendingRecurringDraft, chatMessages]
   );
   const inputLocked = loading || hasPendingConfirmation;
 
@@ -758,6 +778,7 @@ export default function AiAssistantPage() {
       const draftCategories: PendingCategoryItem[] = [];
       const txItems: PendingTxItem[] = [];
       const budgetUpdates: PendingBudgetUpdateItem[] = [];
+      const recurringDrafts: PendingRecurringItem[] = [];
       const otherWriteCards: Array<{
         tc: OpenRouterToolCall;
         args: Record<string, unknown>;
@@ -863,6 +884,23 @@ export default function AiAssistantPage() {
                 currentSpent,
               });
             }
+          } else if (tc.function.name === "add_recurring_payment") {
+            const isInc = check.args.type === "income";
+            const amt = Number(check.args.amount);
+            const recCycle =
+              check.args.cycle === "weekly" || check.args.cycle === "yearly"
+                ? check.args.cycle
+                : "monthly";
+            recurringDrafts.push({
+              id: tc.id || `rec-draft-${recurringDrafts.length}`,
+              title: String(check.args.title || ""),
+              type: isInc ? "income" : "expense",
+              amount: Number.isFinite(amt) && amt > 0 ? String(amt) : "",
+              categoryId: String(check.args.categoryId || (isInc ? "salary" : "recurring")),
+              cycle: recCycle,
+              nextDueDate: String(check.args.nextDueDate || todayYmd()),
+              icon: String(check.args.icon || (isInc ? "payments" : "autorenew")),
+            });
           } else {
             otherWriteCards.push({
               tc,
@@ -901,6 +939,10 @@ export default function AiAssistantPage() {
         setPendingBudgetDraft({ items: budgetUpdates });
       }
 
+      if (recurringDrafts.length > 0) {
+        setPendingRecurringDraft({ items: recurringDrafts });
+      }
+
       if (txItems.length > 0 || draftCategories.length > 0) {
         setPendingTxDraft({
           source: "chat_tool",
@@ -910,7 +952,9 @@ export default function AiAssistantPage() {
         return;
       }
 
-      if (budgetUpdates.length > 0 || otherWriteCards.length > 0) return;
+      if (budgetUpdates.length > 0 || recurringDrafts.length > 0 || otherWriteCards.length > 0) {
+        return;
+      }
     }
 
     appendChatMessage({
@@ -1563,6 +1607,153 @@ export default function AiAssistantPage() {
     !loading
   );
 
+  const handleConfirmRecurringDraft = () => {
+    if (!pendingRecurringDraft || pendingRecurringDraft.items.length === 0 || loading) return;
+    const baseSnapshot = {
+      bankBalance,
+      transactions,
+      categories,
+      recurring,
+      autoDebitOnExpense: settings.autoDebitOnExpense,
+      quotaResetAt: settings.quotaResetAt,
+    };
+
+    const workingRecurring = [...recurring];
+    const prepared: Array<{
+      item: PendingRecurringItem;
+      title: string;
+      amount: number;
+      type: TransactionType;
+      categoryId: string;
+      cycle: "monthly" | "weekly" | "yearly";
+      nextDueDate: string;
+      icon: string;
+      summary: string;
+    }> = [];
+
+    for (let i = 0; i < pendingRecurringDraft.items.length; i++) {
+      const item = pendingRecurringDraft.items[i];
+      const prefix = pendingRecurringDraft.items.length > 1 ? `รายการที่ ${i + 1}: ` : "";
+      const rawText = item.amount.trim();
+      const numeric = Number(rawText);
+      if (!rawText || !Number.isFinite(numeric) || numeric <= 0) {
+        setPendingRecurringDraft((prev) =>
+          prev
+            ? { ...prev, error: `${prefix}กรุณาระบุจำนวนเงินต่อรอบมากกว่า 0 บาท` }
+            : prev
+        );
+        return;
+      }
+
+      const check = validateAndNormalizeWriteTool(
+        "add_recurring_payment",
+        {
+          title: item.title,
+          amount: numeric,
+          type: item.type,
+          categoryId: item.type === "income" ? item.categoryId : "recurring",
+          cycle: item.cycle,
+          nextDueDate: item.nextDueDate,
+        },
+        { ...baseSnapshot, recurring: workingRecurring }
+      );
+      if (!check.ok) {
+        setPendingRecurringDraft((prev) =>
+          prev ? { ...prev, error: `${prefix}${check.error}` } : prev
+        );
+        return;
+      }
+
+      const isInc = check.args.type === "income";
+      const normTitle = String(check.args.title || item.title);
+      const normAmount = Number(check.args.amount) || numeric;
+      const normCat = String(check.args.categoryId || (isInc ? "salary" : "recurring"));
+      const normCycle: "monthly" | "weekly" | "yearly" =
+        check.args.cycle === "weekly" || check.args.cycle === "yearly"
+          ? check.args.cycle
+          : "monthly";
+      const normDue = String(check.args.nextDueDate || item.nextDueDate);
+      const normIcon = String(check.args.icon || (isInc ? "payments" : "autorenew"));
+
+      prepared.push({
+        item,
+        title: normTitle,
+        amount: normAmount,
+        type: isInc ? "income" : "expense",
+        categoryId: normCat,
+        cycle: normCycle,
+        nextDueDate: normDue,
+        icon: normIcon,
+        summary: check.summary,
+      });
+
+      workingRecurring.push({
+        id: `rec-check-${i}`,
+        title: normTitle,
+        amount: normAmount,
+        type: isInc ? "income" : "expense",
+        categoryId: normCat,
+        cycle: normCycle,
+        nextDueDate: normDue,
+        active: true,
+        icon: normIcon,
+      });
+    }
+
+    for (const p of prepared) {
+      addRecurring({
+        title: p.title,
+        amount: p.amount,
+        type: p.type,
+        categoryId: p.categoryId,
+        cycle: p.cycle,
+        nextDueDate: p.nextDueDate,
+        active: true,
+        icon: p.icon,
+      });
+    }
+
+    setPendingRecurringDraft(null);
+
+    if (prepared.length === 1) {
+      const only = prepared[0];
+      const typeLabel = only.type === "income" ? "รายรับประจำ" : "รายการตัดเงินอัตโนมัติ";
+      appendChatMessage({
+        id: `a-rec-${Date.now()}`,
+        role: "assistant",
+        text: `เพิ่ม${typeLabel}สำเร็จ: ${only.summary} เรียบร้อยแล้วค่ะ`,
+      });
+    } else {
+      const lines = prepared.map((p) => `- ${p.summary}`);
+      appendChatMessage({
+        id: `a-rec-${Date.now()}`,
+        role: "assistant",
+        text: `เพิ่มรายการประจำสำเร็จทั้ง ${prepared.length} รายการเรียบร้อยแล้วค่ะ:\n${lines.join("\n")}`,
+      });
+    }
+  };
+
+  const handleCancelRecurringDraft = () => {
+    if (!pendingRecurringDraft || loading) return;
+    const count = pendingRecurringDraft.items.length;
+    setPendingRecurringDraft(null);
+    appendChatMessage({
+      id: `a-rec-cancel-${Date.now()}`,
+      role: "assistant",
+      text:
+        count > 1
+          ? `ยกเลิกการเพิ่มรายการประจำทั้ง ${count} รายการแล้วค่ะ`
+          : "ยกเลิกการเพิ่มรายการประจำแล้วค่ะ",
+    });
+  };
+
+  useDialogAccessibility(
+    pendingRecurringDraft !== null && pendingTxDraft === null && pendingBudgetDraft === null,
+    pendingRecurringDialogRef,
+    handleCancelRecurringDraft,
+    !loading
+  );
+
   const handleConfirmPendingTx = async (msg: ChatMessage) => {
     const action = msg.txAction;
     if (!action) return;
@@ -1610,7 +1801,10 @@ export default function AiAssistantPage() {
   };
 
   const canClearChat =
-    chatMessages.length > 1 || pendingTxDraft !== null || pendingBudgetDraft !== null;
+    chatMessages.length > 1 ||
+    pendingTxDraft !== null ||
+    pendingBudgetDraft !== null ||
+    pendingRecurringDraft !== null;
 
   return (
     <div className="flex flex-col gap-3 sm:gap-4 max-w-4xl mx-auto h-[calc(100dvh-6.25rem)] sm:h-[calc(100dvh-7.25rem)] lg:h-[calc(100dvh-8.25rem)] min-h-[420px]">
@@ -3120,6 +3314,311 @@ export default function AiAssistantPage() {
         );
       })()}
 
+      {/* Recurring Payment Blocking Confirmation Modal */}
+      {pendingRecurringDraft &&
+        pendingTxDraft === null &&
+        pendingBudgetDraft === null &&
+        (() => {
+          const items = pendingRecurringDraft.items;
+          const isBatch = items.length > 1;
+          const today = todayYmd();
+          const updateDraftRecurringItem = (
+            itemId: string,
+            patch: Partial<PendingRecurringItem>
+          ) => {
+            setPendingRecurringDraft((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    error: undefined,
+                    items: prev.items.map((it) => (it.id === itemId ? { ...it, ...patch } : it)),
+                  }
+                : prev
+            );
+          };
+          const removeDraftRecurringItem = (itemId: string) => {
+            setPendingRecurringDraft((prev) =>
+              prev && prev.items.length > 1
+                ? {
+                    ...prev,
+                    error: undefined,
+                    items: prev.items.filter((it) => it.id !== itemId),
+                  }
+                : prev
+            );
+          };
+          const allValid =
+            items.length > 0 &&
+            items.every(
+              (it) =>
+                it.title.trim().length > 0 && Number(it.amount) > 0 && Boolean(it.nextDueDate)
+            );
+
+          return (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-backdrop-in"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="recurring-confirm-modal-title"
+            >
+              <div
+                ref={pendingRecurringDialogRef}
+                tabIndex={-1}
+                className={`w-full ${isBatch ? "max-w-2xl" : "max-w-lg"} max-h-[88vh] rounded-xl bg-surface-container border border-outline-variant/40 shadow-2xl overflow-hidden flex flex-col animate-modal-in focus:outline-none`}
+              >
+                <div className="shrink-0 flex items-start justify-between gap-3 px-6 py-4 border-b border-outline-variant/30">
+                  <div className="flex items-start gap-2.5">
+                    <span className="material-symbols-outlined text-primary text-[22px] mt-0.5">
+                      autorenew
+                    </span>
+                    <div>
+                      <h2
+                        id="recurring-confirm-modal-title"
+                        className="text-lg font-semibold text-on-surface m-0"
+                      >
+                        {isBatch
+                          ? `ตรวจสอบการเพิ่มรายการประจำ (${items.length} รายการ)`
+                          : "ตรวจสอบการเพิ่มรายการประจำ"}
+                      </h2>
+                      <p className="text-xs text-on-surface-variant mt-0.5">
+                        กรุณาตรวจสอบรายละเอียดและกดยืนยันหรือยกเลิกก่อนส่งข้อความถัดไป
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={handleCancelRecurringDraft}
+                    className="p-2 -mr-1.5 -mt-0.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high disabled:opacity-40 shrink-0"
+                    aria-label="ปิดหน้าต่าง"
+                  >
+                    <span className="material-symbols-outlined text-[20px]">close</span>
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleConfirmRecurringDraft();
+                  }}
+                  className="flex-1 min-h-0 flex flex-col"
+                >
+                  <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-4">
+                    {items.map((item, idx) => {
+                      const isIncome = item.type === "income";
+                      const isPastDue = Boolean(item.nextDueDate && item.nextDueDate < today);
+                      return (
+                        <div
+                          key={item.id}
+                          className="rounded-xl border border-outline-variant/30 bg-surface-container-low/50 p-4 space-y-3"
+                        >
+                          {isBatch && (
+                            <div className="flex items-center justify-between gap-2 pb-1 border-b border-outline-variant/20">
+                              <span className="text-xs font-bold text-primary">
+                                รายการประจำ #{idx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={loading}
+                                onClick={() => removeDraftRecurringItem(item.id)}
+                                title="นำรายการนี้ออก"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-on-surface-variant hover:text-error hover:bg-error-container/20 disabled:opacity-40"
+                              >
+                                <span className="material-symbols-outlined text-[14px]">close</span>
+                                <span>นำออก</span>
+                              </button>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label
+                                htmlFor={`rec-modal-title-${idx}`}
+                                className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-1"
+                              >
+                                ชื่อรายการประจำ
+                              </label>
+                              <input
+                                id={`rec-modal-title-${idx}`}
+                                type="text"
+                                disabled={loading}
+                                value={item.title}
+                                onChange={(e) =>
+                                  updateDraftRecurringItem(item.id, { title: e.target.value })
+                                }
+                                className="w-full bg-surface-container-low border border-outline-variant/40 rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor={`rec-modal-type-${idx}`}
+                                className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-1"
+                              >
+                                ประเภท
+                              </label>
+                              <select
+                                id={`rec-modal-type-${idx}`}
+                                disabled={loading}
+                                value={item.type}
+                                onChange={(e) => {
+                                  const nextType: TransactionType =
+                                    e.target.value === "income" ? "income" : "expense";
+                                  updateDraftRecurringItem(item.id, {
+                                    type: nextType,
+                                    categoryId: nextType === "income" ? "salary" : "recurring",
+                                    icon: nextType === "income" ? "payments" : "autorenew",
+                                  });
+                                }}
+                                className="w-full bg-surface-container-low border border-outline-variant/40 rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
+                              >
+                                <option value="expense">รายจ่ายประจำ (ตัดอัตโนมัติ)</option>
+                                <option value="income">รายรับประจำ</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          {isIncome && (
+                            <div>
+                              <label
+                                htmlFor={`rec-modal-cat-${idx}`}
+                                className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-1"
+                              >
+                                หมวดหมู่รายรับ
+                              </label>
+                              <select
+                                id={`rec-modal-cat-${idx}`}
+                                disabled={loading}
+                                value={item.categoryId}
+                                onChange={(e) =>
+                                  updateDraftRecurringItem(item.id, { categoryId: e.target.value })
+                                }
+                                className="w-full bg-surface-container-low border border-outline-variant/40 rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
+                              >
+                                {categories
+                                  .filter((c) => c.type === "income")
+                                  .map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label
+                                htmlFor={`rec-modal-amount-${idx}`}
+                                className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-1"
+                              >
+                                จำนวนเงินต่อรอบ (THB)
+                              </label>
+                              <input
+                                id={`rec-modal-amount-${idx}`}
+                                type="number"
+                                min="1"
+                                step="any"
+                                disabled={loading}
+                                value={item.amount}
+                                onChange={(e) =>
+                                  updateDraftRecurringItem(item.id, { amount: e.target.value })
+                                }
+                                className="w-full bg-surface-container-low border border-outline-variant/40 rounded-lg px-3 py-2 text-sm font-mono font-bold text-on-surface focus:outline-none focus:border-primary"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor={`rec-modal-cycle-${idx}`}
+                                className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-1"
+                              >
+                                รอบการทำรายการ
+                              </label>
+                              <select
+                                id={`rec-modal-cycle-${idx}`}
+                                disabled={loading}
+                                value={item.cycle}
+                                onChange={(e) => {
+                                  const nextCycle =
+                                    e.target.value === "weekly" || e.target.value === "yearly"
+                                      ? e.target.value
+                                      : "monthly";
+                                  updateDraftRecurringItem(item.id, { cycle: nextCycle });
+                                }}
+                                className="w-full bg-surface-container-low border border-outline-variant/40 rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary"
+                              >
+                                <option value="monthly">รายเดือน</option>
+                                <option value="weekly">รายสัปดาห์</option>
+                                <option value="yearly">รายปี</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label
+                                htmlFor={`rec-modal-due-${idx}`}
+                                className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-1"
+                              >
+                                วันครบกำหนดถัดไป
+                              </label>
+                              <input
+                                id={`rec-modal-due-${idx}`}
+                                type="date"
+                                disabled={loading}
+                                value={item.nextDueDate}
+                                onChange={(e) =>
+                                  updateDraftRecurringItem(item.id, { nextDueDate: e.target.value })
+                                }
+                                className="w-full bg-surface-container-low border border-outline-variant/40 rounded-lg px-3 py-2 text-sm font-mono text-on-surface focus:outline-none focus:border-primary"
+                              />
+                            </div>
+                          </div>
+
+                          {isPastDue && (
+                            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300">
+                              <span className="material-symbols-outlined text-[16px] shrink-0">
+                                warning
+                              </span>
+                              <span>
+                                วันครบกำหนดที่ระบุเป็นวันในอดีต ระบบจะถือว่าถึงกำหนดทันที
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {pendingRecurringDraft.error && (
+                      <p role="alert" className="text-xs text-error font-medium">
+                        {pendingRecurringDraft.error}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="shrink-0 flex items-center justify-end gap-3 px-6 py-4 border-t border-outline-variant/30 bg-surface-container-low/40">
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={handleCancelRecurringDraft}
+                      className="px-4 py-2 rounded-lg text-sm font-medium border border-outline-variant/40 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high disabled:opacity-50"
+                    >
+                      ยกเลิก
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={loading || !allValid}
+                      className="px-5 py-2 rounded-lg text-sm font-semibold bg-primary-container text-on-primary-container hover:opacity-90 disabled:opacity-50 shadow-sm"
+                    >
+                      {loading
+                        ? "กำลังบันทึก..."
+                        : isBatch
+                          ? `ยืนยันเพิ่มทั้งหมด (${items.length} รายการ)`
+                          : "ยืนยันเพิ่มรายการประจำ"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          );
+        })()}
+
       {/* Clear Chat Confirmation Modal */}
       <ConfirmDialog
         open={confirmClearOpen}
@@ -3131,6 +3630,7 @@ export default function AiAssistantPage() {
           setConfirmClearOpen(false);
           setPendingTxDraft(null);
           setPendingBudgetDraft(null);
+          setPendingRecurringDraft(null);
           clearChatMessages();
         }}
         onCancel={() => setConfirmClearOpen(false)}
