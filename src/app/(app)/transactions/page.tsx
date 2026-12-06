@@ -64,9 +64,7 @@ export default function TransactionsPage() {
 
     return [...matched].sort((a, b) => {
       if (sortBy === "date_asc") {
-        const dayDiff = toDateInputValue(a.date).localeCompare(toDateInputValue(b.date));
-        if (dayDiff !== 0) return dayDiff;
-        return new Date(a.date).getTime() - new Date(b.date).getTime();
+        return toDateInputValue(a.date).localeCompare(toDateInputValue(b.date));
       }
       if (sortBy === "amount_desc") return b.amount - a.amount;
       return a.amount - b.amount;

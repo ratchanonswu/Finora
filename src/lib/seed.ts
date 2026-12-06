@@ -251,6 +251,13 @@ export function toDateInputValue(isoOrYmd?: string): string {
   return todayYmd();
 }
 
+/** Stable sort by calendar date descending so prepended same-day entries stay on top. */
+export function sortTransactionsByDateDesc(list: Transaction[]): Transaction[] {
+  return [...list].sort((a, b) =>
+    toDateInputValue(b.date).localeCompare(toDateInputValue(a.date))
+  );
+}
+
 function buildValidYmd(yearInput: number, month: number, day: number): string | null {
   const year = yearInput >= 2400 ? yearInput - 543 : yearInput;
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;

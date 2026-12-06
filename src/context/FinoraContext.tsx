@@ -23,7 +23,7 @@ import {
   computeRecurringMonthlyBudget,
   isBaseCategory,
   normalizeTransactionDate,
-  toDateInputValue,
+  sortTransactionsByDateDesc,
   ymdToIso,
 } from "@/lib/seed";
 import { simulateRolloverToDate, type MonthlyRolloverResult } from "@/lib/rollover";
@@ -140,16 +140,6 @@ function syncCategoriesWithRecurring(
     ];
   }
   return categories.map((c) => (c.id === "recurring" ? { ...c, budget: recurringBudget } : c));
-}
-
-function sortTransactionsByDateDesc(list: Transaction[]): Transaction[] {
-  return [...list].sort((a, b) => {
-    const dayDiff = toDateInputValue(b.date).localeCompare(toDateInputValue(a.date));
-    if (dayDiff !== 0) return dayDiff;
-    const tb = new Date(b.date).getTime();
-    const ta = new Date(a.date).getTime();
-    return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
-  });
 }
 
 const DEFAULT_STATE: FinoraState = {

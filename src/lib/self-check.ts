@@ -5,7 +5,7 @@ import { computeFinancialInsights, formatCompactInsightsForPrompt } from "./fina
 import { cleanOcrText } from "./ocr.ts";
 import { FINORA_PROMPT_VERSION, buildFinoraSystemPrompt, buildSlipPrompt, parseSlipResult } from "./prompts.ts";
 import { simulateRolloverToDate } from "./rollover.ts";
-import { CATEGORY_PALETTE, INITIAL_BANK_BALANCE, INITIAL_CATEGORIES, INITIAL_LEDGER, INITIAL_RECURRING, INITIAL_SETTINGS, INITIAL_TRANSACTIONS, INITIAL_USER, computeRecurringMonthlyBudget, formatTHB, formatThaiDate, isBaseCategory, isInCurrentQuotaCycle, matchesTransactionDateQuery, nextCategoryColor, normalizeTransactionDate, relativeDateYmd, roundCurrency, toMonthlyRecurringAmount, todayYmd } from "./seed.ts";
+import { CATEGORY_PALETTE, INITIAL_BANK_BALANCE, INITIAL_CATEGORIES, INITIAL_LEDGER, INITIAL_RECURRING, INITIAL_SETTINGS, INITIAL_TRANSACTIONS, INITIAL_USER, computeRecurringMonthlyBudget, formatTHB, formatThaiDate, isBaseCategory, isInCurrentQuotaCycle, matchesTransactionDateQuery, nextCategoryColor, normalizeTransactionDate, relativeDateYmd, roundCurrency, sortTransactionsByDateDesc, toMonthlyRecurringAmount, todayYmd } from "./seed.ts";
 
 // 1. Valid credit increases balance
 const topup = executeBankTransfer({ type: "credit", amount: 5000, title: "Topup", counterparty: "SCB" }, 10000);
@@ -902,4 +902,49 @@ assert.equal(noRecurringIncomePred.activeRecurringIncomeMonthly, 0);
 assert.equal(noRecurringIncomePred.extraMonthlyIncome, 0);
 assert.equal(noRecurringIncomePred.baselineMonthlyIncome, 48000); // 45,000 + 3,000 historical fallback
 
-console.log("Finora self-check passed (31/31 checks)");
+// 32. sortTransactionsByDateDesc keeps prepended same-day entries ahead of evening timestamps
+const sameDaySeeded = {
+  id: "tx-evening",
+  ref: "TXN-E",
+  title: "Seeded Evening",
+  amount: 200,
+  type: "expense" as const,
+  categoryId: "food",
+  channel: "Virtual Card",
+  date: "2026-12-06T22:05:00+07:00",
+  status: "completed" as const,
+};
+const prevDaySeeded = {
+  id: "tx-prev",
+  ref: "TXN-P",
+  title: "Previous Day",
+  amount: 100,
+  type: "expense" as const,
+  categoryId: "food",
+  channel: "เงินสด",
+  date: "2026-12-05T17:30:00+07:00",
+  status: "completed" as const,
+};
+const newSameDay = {
+  id: "tx-new-noon",
+  ref: "TXN-N",
+  title: "New Today",
+  amount: 65,
+  type: "expense" as const,
+  categoryId: "food",
+  channel: "Virtual Bank Wallet",
+  date: "2026-12-06T12:00:00+07:00",
+  status: "completed" as const,
+};
+const sortedSameDay = sortTransactionsByDateDesc([newSameDay, sameDaySeeded, prevDaySeeded]);
+assert.equal(sortedSameDay[0].id, "tx-new-noon");
+assert.equal(sortedSameDay[1].id, "tx-evening");
+assert.equal(sortedSameDay[2].id, "tx-prev");
+const newerDayTx = {
+  ...newSameDay,
+  id: "tx-tomorrow",
+  date: "2026-12-07T08:00:00+07:00",
+};
+assert.equal(sortTransactionsByDateDesc([newSameDay, newerDayTx, sameDaySeeded])[0].id, "tx-tomorrow");
+
+console.log("Finora self-check passed (32/32 checks)");
