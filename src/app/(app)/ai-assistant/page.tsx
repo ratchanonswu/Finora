@@ -901,38 +901,12 @@ export default function AiAssistantPage() {
         setPendingBudgetDraft({ items: budgetUpdates });
       }
 
-      if (txItems.length > 0) {
+      if (txItems.length > 0 || draftCategories.length > 0) {
         setPendingTxDraft({
           source: "chat_tool",
           ...(draftCategories.length > 0 ? { newCategories: draftCategories } : {}),
           items: txItems,
         });
-        return;
-      }
-
-      if (draftCategories.length > 0) {
-        for (let i = 0; i < draftCategories.length; i++) {
-          const dc = draftCategories[i];
-          const cardArgs: Record<string, unknown> = {
-            name: dc.name,
-            type: dc.type,
-            budget: Number(dc.budget) || 0,
-            icon: dc.icon,
-            color: dc.color,
-          };
-          appendChatMessage({
-            id: `t-${Date.now()}-cat-${i}-${dc.id}`,
-            role: "assistant",
-            text: `ฟิโนร่าเตรียมดำเนินการนี้ให้เรียบร้อยแล้วค่ะ กรุณาตรวจสอบและกดยืนยันด้านล่างนะคะ`,
-            pendingTool: {
-              toolCallId: dc.id,
-              name: "add_category",
-              args: cardArgs,
-              summary: describeWriteTool("add_category", cardArgs, snapshot),
-              status: "pending",
-            },
-          });
-        }
         return;
       }
 
@@ -1188,7 +1162,13 @@ export default function AiAssistantPage() {
   };
 
   const handleConfirmTxDraft = async () => {
-    if (!pendingTxDraft || pendingTxDraft.items.length === 0 || loading) return;
+    if (
+      !pendingTxDraft ||
+      (pendingTxDraft.items.length === 0 && (pendingTxDraft.newCategories?.length ?? 0) === 0) ||
+      loading
+    ) {
+      return;
+    }
     const draft = pendingTxDraft;
     const baseSnapshot = {
       bankBalance,
@@ -1434,7 +1414,12 @@ export default function AiAssistantPage() {
       appendChatMessage({
         id: `a-${Date.now()}`,
         role: "assistant",
-        text: `ยกเลิกการสร้างหมวดหมู่ (${newCatCount} หมวด) และรายการบันทึกธุรกรรม (${draft.items.length} รายการ) แล้วค่ะ`,
+        text:
+          draft.items.length > 0
+            ? `ยกเลิกการสร้างหมวดหมู่ (${newCatCount} หมวด) และรายการบันทึกธุรกรรม (${draft.items.length} รายการ) แล้วค่ะ`
+            : newCatCount > 1
+              ? `ยกเลิกการสร้างหมวดหมู่ใหม่ (${newCatCount} หมวด) แล้วค่ะ`
+              : "ยกเลิกการสร้างหมวดหมู่ใหม่แล้วค่ะ",
       });
       return;
     }
@@ -1624,7 +1609,8 @@ export default function AiAssistantPage() {
     }
   };
 
-  const canClearChat = chatMessages.length > 1 || pendingTxDraft !== null;
+  const canClearChat =
+    chatMessages.length > 1 || pendingTxDraft !== null || pendingBudgetDraft !== null;
 
   return (
     <div className="flex flex-col gap-3 sm:gap-4 max-w-4xl mx-auto h-[calc(100dvh-6.25rem)] sm:h-[calc(100dvh-7.25rem)] lg:h-[calc(100dvh-8.25rem)] min-h-[420px]">
@@ -2351,6 +2337,8 @@ export default function AiAssistantPage() {
         const isSlipSource = pendingTxDraft.source === "slip";
         const draftCats = pendingTxDraft.newCategories ?? [];
         const hasNewCats = draftCats.length > 0;
+        const isCategoryOnly = hasNewCats && pendingTxDraft.items.length === 0;
+        const canRemoveDraftCat = pendingTxDraft.items.length > 0 || draftCats.length > 1;
         const isBatch = pendingTxDraft.items.length > 1;
         const firstItem = pendingTxDraft.items[0];
         const fallbackCategoryIdForType = (
@@ -2381,6 +2369,7 @@ export default function AiAssistantPage() {
         const removeDraftCategory = (catId: string) => {
           setPendingTxDraft((prev) => {
             if (!prev || !prev.newCategories) return prev;
+            if (prev.items.length === 0 && prev.newCategories.length <= 1) return prev;
             const nextCats = prev.newCategories.filter((dc) => dc.id !== catId);
             const nextItems = prev.items.map((it) =>
               it.categoryId === catId
@@ -2423,18 +2412,22 @@ export default function AiAssistantPage() {
             (dc.type === "income" || dc.budget === "" || Number(dc.budget) >= 0)
         );
         const allItemsValid =
+          (pendingTxDraft.items.length > 0 || draftCats.length > 0) &&
           allCategoriesValid &&
-          pendingTxDraft.items.length > 0 &&
           pendingTxDraft.items.every(
             (it) => it.merchant.trim().length > 0 && Number(it.amount) > 0 && Boolean(it.date)
           );
         const modalTitle = isSlipSource
           ? "ตรวจสอบข้อมูลจากสลิป"
-          : hasNewCats
-            ? `ตรวจสอบหมวดหมู่ใหม่ (${draftCats.length}) และธุรกรรม (${pendingTxDraft.items.length})`
-            : isBatch
-              ? `ตรวจสอบรายการธุรกรรมจากแชท AI (${pendingTxDraft.items.length} รายการ)`
-              : "ตรวจสอบรายการธุรกรรมจากแชท AI";
+          : isCategoryOnly
+            ? draftCats.length > 1
+              ? `ตรวจสอบหมวดหมู่ใหม่ (${draftCats.length} หมวด)`
+              : "ตรวจสอบการสร้างหมวดหมู่ใหม่"
+            : hasNewCats
+              ? `ตรวจสอบหมวดหมู่ใหม่ (${draftCats.length}) และธุรกรรม (${pendingTxDraft.items.length})`
+              : isBatch
+                ? `ตรวจสอบรายการธุรกรรมจากแชท AI (${pendingTxDraft.items.length} รายการ)`
+                : "ตรวจสอบรายการธุรกรรมจากแชท AI";
 
         return (
           <div
@@ -2446,12 +2439,12 @@ export default function AiAssistantPage() {
             <div
               ref={pendingDraftDialogRef}
               tabIndex={-1}
-              className={`w-full ${isBatch || hasNewCats ? "max-w-2xl" : "max-w-lg"} max-h-[88vh] rounded-xl bg-surface-container border border-outline-variant/40 shadow-2xl overflow-hidden flex flex-col animate-modal-in focus:outline-none`}
+              className={`w-full ${isBatch || (hasNewCats && !isCategoryOnly) || draftCats.length > 1 ? "max-w-2xl" : "max-w-lg"} max-h-[88vh] rounded-xl bg-surface-container border border-outline-variant/40 shadow-2xl overflow-hidden flex flex-col animate-modal-in focus:outline-none`}
             >
               <div className="shrink-0 flex items-start justify-between gap-3 px-6 py-4 border-b border-outline-variant/30">
                 <div className="flex items-start gap-2.5">
                   <span className="material-symbols-outlined text-primary text-[22px] mt-0.5">
-                    receipt_long
+                    {isCategoryOnly ? "category" : "receipt_long"}
                   </span>
                   <div>
                     <h2
@@ -2461,7 +2454,9 @@ export default function AiAssistantPage() {
                       {modalTitle}
                     </h2>
                     <p className="text-xs text-on-surface-variant mt-0.5">
-                      กรุณาตรวจสอบและกดยืนยันหรือยกเลิกก่อนส่งข้อความหรือสแกนรายการถัดไป
+                      {isCategoryOnly
+                        ? "กรุณาตรวจสอบรายละเอียดหมวดหมู่และกดยืนยันหรือยกเลิกก่อนส่งข้อความถัดไป"
+                        : "กรุณาตรวจสอบและกดยืนยันหรือยกเลิกก่อนส่งข้อความหรือสแกนรายการถัดไป"}
                     </p>
                   </div>
                 </div>
@@ -2525,16 +2520,18 @@ export default function AiAssistantPage() {
                             <span className="text-xs font-bold text-primary">
                               หมวดหมู่ใหม่ #{cIdx + 1}
                             </span>
-                            <button
-                              type="button"
-                              disabled={loading}
-                              onClick={() => removeDraftCategory(dc.id)}
-                              title="นำหมวดหมู่นี้ออก"
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-on-surface-variant hover:text-error hover:bg-error-container/20 disabled:opacity-40"
-                            >
-                              <span className="material-symbols-outlined text-[14px]">close</span>
-                              <span>นำออก</span>
-                            </button>
+                            {canRemoveDraftCat && (
+                              <button
+                                type="button"
+                                disabled={loading}
+                                onClick={() => removeDraftCategory(dc.id)}
+                                title="นำหมวดหมู่นี้ออก"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-on-surface-variant hover:text-error hover:bg-error-container/20 disabled:opacity-40"
+                              >
+                                <span className="material-symbols-outlined text-[14px]">close</span>
+                                <span>นำออก</span>
+                              </button>
+                            )}
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2889,11 +2886,15 @@ export default function AiAssistantPage() {
                   >
                     {loading
                       ? "กำลังบันทึก..."
-                      : hasNewCats
-                        ? "ยืนยันสร้างหมวดและบันทึกทั้งหมด"
-                        : isBatch
-                          ? `ยืนยันบันทึกทั้งหมด (${pendingTxDraft.items.length} รายการ)`
-                          : "ยืนยันบันทึก"}
+                      : isCategoryOnly
+                        ? draftCats.length > 1
+                          ? `ยืนยันสร้างหมวดหมู่ทั้งหมด (${draftCats.length} หมวด)`
+                          : "ยืนยันสร้างหมวดหมู่"
+                        : hasNewCats
+                          ? "ยืนยันสร้างหมวดและบันทึกทั้งหมด"
+                          : isBatch
+                            ? `ยืนยันบันทึกทั้งหมด (${pendingTxDraft.items.length} รายการ)`
+                            : "ยืนยันบันทึก"}
                   </button>
                 </div>
               </form>
